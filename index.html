@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Player de trailers</title>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; } iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }</style>
+</head>
+<body>
+<script>
+// Toca, sem som, o video do YouTube indicado no endereco (#v=ID) e avisa a pagina que a abriu: playing, ended ou error.
+(function () {
+  var YT = 'https://www.youtube-nocookie.com';
+  var m = /^#v=([\w-]{11})$/.exec(location.hash);
+  function tell(what, code) { if (window.parent !== window) window.parent.postMessage({trailer: what, code: code || 0}, '*'); }
+  if (!m) { tell('error', 2); return; }
+  var f = document.createElement('iframe');
+  f.allow = 'autoplay; encrypted-media';
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.src = YT + '/embed/' + m[1] + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&playsinline=1&rel=0&iv_load_policy=3&hl=pt-BR&enablejsapi=1&origin=' +
+    encodeURIComponent(location.origin);
+  f.onload = function () { f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), YT); };
+  var last = null;
+  window.addEventListener('message', function (e) {
+    if (e.source !== f.contentWindow || e.origin !== YT) return;
+    var d;
+    try { d = JSON.parse(e.data); } catch (x) { return; }
+    if (d.event === 'onError') { tell('error', d.info); return; }
+    var s = d.info && d.info.playerState;
+    if (s === undefined || s === last) return;
+    last = s;
+    if (s === 1) tell('playing');
+    else if (s === 0) tell('ended');
+  });
+  document.body.appendChild(f);
+})();
+</script>
+</body>
+</html>
