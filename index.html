@@ -9,7 +9,8 @@
 </head>
 <body>
 <script>
-// Toca, sem som, o video do YouTube indicado no endereco (#v=ID) e avisa a pagina que a abriu: playing, ended ou error.
+// Toca, sem som, o video do YouTube indicado no endereco (#v=ID) e avisa a pagina que a abriu: playing, paused,
+// ended ou error. Aceita dela alguns comandos do player (som, legenda, tocar), e so esses.
 (function () {
   var YT = 'https://www.youtube-nocookie.com';
   var m = /^#v=([\w-]{11})$/.exec(location.hash);
@@ -21,8 +22,12 @@
   f.src = YT + '/embed/' + m[1] + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&playsinline=1&rel=0&iv_load_policy=3&hl=pt-BR&enablejsapi=1&origin=' +
     encodeURIComponent(location.origin);
   f.onload = function () { f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), YT); };
-  var last = null;
+  var last = null, OK = {mute: 1, unMute: 1, setVolume: 1, playVideo: 1, pauseVideo: 1, unloadModule: 1};
   window.addEventListener('message', function (e) {
+    if (e.source === window.parent && e.data && OK.hasOwnProperty(e.data.trailerDo)) {
+      f.contentWindow.postMessage(JSON.stringify({event: 'command', func: e.data.trailerDo, args: e.data.args || [], id: 1, channel: 'widget'}), YT);
+      return;
+    }
     if (e.source !== f.contentWindow || e.origin !== YT) return;
     var d;
     try { d = JSON.parse(e.data); } catch (x) { return; }
@@ -31,6 +36,7 @@
     if (s === undefined || s === last) return;
     last = s;
     if (s === 1) tell('playing');
+    else if (s === 2) tell('paused');
     else if (s === 0) tell('ended');
   });
   document.body.appendChild(f);
