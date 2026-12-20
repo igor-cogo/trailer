@@ -14,7 +14,8 @@
 (function () {
   var YT = 'https://www.youtube-nocookie.com';
   var m = /^#v=([\w-]{11})$/.exec(location.hash);
-  function tell(what, code) { if (window.parent !== window) window.parent.postMessage({trailer: what, code: code || 0}, '*'); }
+  var now = m ? m[1] : '';
+  function tell(what, code) { if (window.parent !== window) window.parent.postMessage({trailer: what, code: code || 0, v: now}, '*'); }
   if (!m) { tell('error', 2); return; }
   var f = document.createElement('iframe');
   f.allow = 'autoplay; encrypted-media';
@@ -23,14 +24,38 @@
     encodeURIComponent(location.origin);
   f.onload = function () { f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), YT); };
   var last = null, OK = {mute: 1, unMute: 1, setVolume: 1, playVideo: 1, pauseVideo: 1, unloadModule: 1};
+  var ready = false, waiting = null, time = 0;
+  function say(func, args) {
+    f.contentWindow.postMessage(JSON.stringify({event: 'command', func: func, args: args || [], id: 1, channel: 'widget'}), YT);
+  }
+  // O mesmo player troca de video (load) ou para (stop); antes de ele estar pronto, vale o ultimo pedido.
+  function change(id) {
+    if (!ready) { waiting = {id: id}; return; }
+    say('mute');
+    if (!id) { say('stopVideo'); return; }
+    now = id;
+    last = null;
+    say('loadVideoById', [id]);
+  }
   window.addEventListener('message', function (e) {
+    if (e.source === window.parent && e.data && e.data.trailerDo) {
+      var a = e.data.args || [];
+      if (e.data.trailerDo === 'load') { if (/^[\w-]{11}$/.test(a[0])) change(a[0]); return; }
+      if (e.data.trailerDo === 'stop') { change(''); return; }
+      if (e.data.trailerDo === 'skip') { say('seekTo', [Math.max(0, time + (+a[0] || 0)), true]); return; }
+    }
     if (e.source === window.parent && e.data && OK.hasOwnProperty(e.data.trailerDo)) {
-      f.contentWindow.postMessage(JSON.stringify({event: 'command', func: e.data.trailerDo, args: e.data.args || [], id: 1, channel: 'widget'}), YT);
+      say(e.data.trailerDo, e.data.args);
       return;
     }
     if (e.source !== f.contentWindow || e.origin !== YT) return;
     var d;
     try { d = JSON.parse(e.data); } catch (x) { return; }
+    if (d.event === 'onReady') {
+      ready = true;
+      if (waiting) { var w = waiting; waiting = null; change(w.id); }
+    }
+    if (d.info && typeof d.info.currentTime === 'number') time = d.info.currentTime;
     if (d.event === 'onError') { tell('error', d.info); return; }
     var s = d.info && d.info.playerState;
     if (s === undefined || s === last) return;
